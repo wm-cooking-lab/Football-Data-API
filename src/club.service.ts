@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Club } from './Club';
 import { HttpService } from '@nestjs/axios';
@@ -9,6 +9,7 @@ import * as fs from "node:fs";
 
 @Injectable()
 export class ClubService implements OnModuleInit {
+  private readonly logger = new Logger(ClubService.name);
 
   constructor(private readonly httpService: HttpService, private readonly configService: ConfigService) {
       this.apiKey = this.configService.get<string>('API_KEY');
@@ -19,21 +20,32 @@ export class ClubService implements OnModuleInit {
 
   private readonly apiKey: string;
   private readonly filePath = 'dataset.json';
+  private readonly samplePath = 'sample-clubs.json';
 
   async onModuleInit() {
-      await Promise.all([this.loadClubsFromFile(), this.loadClubsFromApi()]);
+      if (this.apiKey) {
+          try {
+              await this.loadClubsFromApi();
+          } catch (err) {
+              this.logger.warn(`football-data.org request failed: ${err.message}`);
+          }
+      }
+      if (this.storage.size === 0) {
+          this.logger.log(`Using sample data from ${this.samplePath}`);
+          await this.loadClubsFromFile();
+      }
   }
 
   private async loadClubsFromFile() {
-    const data = await readFile('src/dataset.json', 'utf8');
+    const data = await readFile(this.samplePath, 'utf8');
     const clubs = JSON.parse(data.toString()) as Club[];
       clubs.forEach((club) => this.addClub(club));
   }
 
   async loadClubsFromApi() {
     const urls = [
-        'http://api.football-data.org/v4/competitions/2021/teams?limit=100',
-        'http://api.football-data.org/v4/competitions/2015/teams?limit=100'
+        'https://api.football-data.org/v4/competitions/2021/teams?limit=100',
+        'https://api.football-data.org/v4/competitions/2015/teams?limit=100'
     ];
     for (const url of urls) {
         const { data } = await firstValueFrom(

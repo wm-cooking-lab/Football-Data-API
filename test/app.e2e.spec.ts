@@ -557,11 +557,11 @@ describe('Clubs API', () => {
 
     it('POST /clubs/search - Search for a club', async () => {
         const response = await httpRequester
-        .post('/clubs')
+        .post('/clubs/search')
         .send({
                 term: "PSG",
         })
-        .expect(201);
+        .expect(200);
         expect(response.body).toEqual([
             {
                 "id": 524,
