@@ -1,3 +1,6 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import * as request from 'supertest';
@@ -7,8 +10,9 @@ import { ClubModule } from '../src/club.module';
 describe('Clubs API', () => {
   let app: INestApplication;
   let httpRequester: supertest.Agent;
+  let tmpDir: string;
 
-  beforeEach(async () => {
+  const startApp = async () => {
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [ClubModule],
     }).compile();
@@ -17,6 +21,18 @@ describe('Clubs API', () => {
     await app.init();
 
     httpRequester = request(app.getHttpServer());
+  };
+
+  beforeEach(async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clubs-'));
+    process.env.API_KEY = '';
+    process.env.FAVORITES_FILE = path.join(tmpDir, 'favorites.json');
+    await startApp();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
   it('GET /clubs', async () => {
@@ -766,4 +782,46 @@ describe('Clubs API', () => {
         ]);
     });
 
+
+  it('POST /clubs - Reject an incomplete club', async () => {
+    await httpRequester.post('/clubs').send({ id: 1, name: 'Test FC' }).expect(400);
+    await httpRequester
+      .post('/clubs')
+      .send({ id: 1, name: 'Test FC', tla: 'TST', players: [{ id: 1 }] })
+      .expect(400);
+    const response = await httpRequester.get('/clubs').expect(200);
+
+    expect(response.body).toHaveLength(4);
+  });
+
+  it('GET /clubs/details/:id - Unknown or invalid id', async () => {
+    await httpRequester.get('/clubs/details/999999').expect(404);
+    await httpRequester.get('/clubs/details/abc').expect(400);
+  });
+
+  it('DELETE /clubs/:id - Delete a club once', async () => {
+    await httpRequester.delete('/clubs/61').expect(200);
+    await httpRequester.get('/clubs/details/61').expect(404);
+    await httpRequester.delete('/clubs/61').expect(404);
+  });
+
+  it('POST /clubs/search - Reject a missing term', async () => {
+    await httpRequester.post('/clubs/search').send({}).expect(400);
+  });
+
+  it('POST /clubs/favori - Reject an unknown club without saving it', async () => {
+    await httpRequester.post('/clubs/favori').send({ id: 999999 }).expect(404);
+
+    expect(fs.existsSync(process.env.FAVORITES_FILE)).toBe(false);
+  });
+
+  it('POST /clubs/favori - Keep each favorite once, even after a restart', async () => {
+    await httpRequester.post('/clubs/favori').send({ id: 73 }).expect(201);
+    await httpRequester.post('/clubs/favori').send({ id: 73 }).expect(201);
+    await app.close();
+    await startApp();
+    const response = await httpRequester.get('/clubs/favori').expect(200);
+
+    expect(response.body.map((club) => club.id)).toEqual([73]);
+  });
 });

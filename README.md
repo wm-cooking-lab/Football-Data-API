@@ -38,6 +38,7 @@ Football-Data-API/
 │   ├── ApiClub.ts                       # Model representing club data from the external API (football-data.org)
 │   ├── Club.ts                          # Local Club model used within the app (id, name, tla, etc.)
 │   ├── club.controller.ts               # Handles incoming HTTP requests (GET, POST, DELETE...) for /clubs
+│   ├── club.dto.ts                      # Validation rules for incoming requests
 │   ├── club.module.ts                   # Groups controller and service into a NestJS module
 │   ├── club.service.ts                  # Contains core logic: storing, adding, deleting, and searching clubs
 │   └── main.ts                          # Entry point that bootstraps the NestJS server
@@ -74,6 +75,10 @@ Football-Data-API/
 | `GET` | `/clubs/favori` | Returns the favorite clubs list |
 | `POST` | `/clubs/favori` | Adds a club to favorites |
 | `POST` | `/clubs/search` | Searches by club name, TLA, or player |
+
+Invalid requests return `400` and unknown clubs return `404`. A new club needs at least `id`, `name`, `tla` and `players` (which can be empty).
+
+Favorites are saved in `dataset.json` and loaded again at startup. Clubs added or deleted through the API are kept in memory only.
 
 
 

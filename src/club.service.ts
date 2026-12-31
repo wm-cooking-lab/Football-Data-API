@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Club } from './Club';
 import { HttpService } from '@nestjs/axios';
@@ -13,13 +13,14 @@ export class ClubService implements OnModuleInit {
 
   constructor(private readonly httpService: HttpService, private readonly configService: ConfigService) {
       this.apiKey = this.configService.get<string>('API_KEY');
+      this.favoritesPath = this.configService.get<string>('FAVORITES_FILE', 'dataset.json');
   }
 
   private readonly storage: Map<number, Club> = new Map();
   private readonly favori: Map<number, Club> = new Map();
 
   private readonly apiKey: string;
-  private readonly filePath = 'dataset.json';
+  private readonly favoritesPath: string;
   private readonly samplePath = 'sample-clubs.json';
 
   async onModuleInit() {
@@ -34,6 +35,7 @@ export class ClubService implements OnModuleInit {
           this.logger.log(`Using sample data from ${this.samplePath}`);
           await this.loadClubsFromFile();
       }
+      this.loadFavorites();
   }
 
   private async loadClubsFromFile() {
@@ -73,32 +75,17 @@ export class ClubService implements OnModuleInit {
     this.storage.set(club.id, club);
   }
 
-  async addClubToFile(club: Club) {
-      try {
-          const fileContent = await this.readFile();
-          fileContent.push(club);
-          await this.writeFile(fileContent);
-      } catch (err) {
-          console.error('Error while modifying the file', err);
-          throw err;
+  private loadFavorites() {
+      if (!fs.existsSync(this.favoritesPath)) {
+          return;
       }
+      const clubs = JSON.parse(fs.readFileSync(this.favoritesPath, 'utf8')) as Club[];
+      clubs.filter(Boolean).forEach((club) => this.favori.set(club.id, club));
   }
 
-  private async readFile(): Promise<any[]> {
-        try {
-            const data = await fs.promises.readFile(this.filePath, 'utf8');
-            return JSON.parse(data);
-        } catch (err) {
-            if (err.code === 'ENOENT') {
-                return [];
-            }
-            throw err;
-        }
-  }
-
-  private async writeFile(data: Club[]): Promise<void> {
-      const jsonData = JSON.stringify(data, null, 2); // Pretty format with indentation
-      await fs.promises.writeFile(this.filePath, jsonData, 'utf8');
+  private saveFavorites() {
+      const jsonData = JSON.stringify(this.getFavoriteClubs(), null, 2); // Pretty format with indentation
+      fs.writeFileSync(this.favoritesPath, jsonData, 'utf8');
   }
 
   getAllClubsDetails() {
@@ -118,12 +105,17 @@ export class ClubService implements OnModuleInit {
   }
 
   addToFavorite(id: number) {
-      this.addClubToFile(this.getClubById(id)[0]);
-      this.favori.set(id, this.getClubById(id)[0]);
+      const [club] = this.getClubById(id);
+      this.favori.set(club.id, club);
+      this.saveFavorites();
   }
 
   getClubById(id: number): Club[] {
-      return this.getAllClubsDetails().filter(club => club.id === Number(id));
+      const club = this.storage.get(id);
+      if (!club) {
+          throw new NotFoundException(`Club ${id} not found`);
+      }
+      return [club];
   }
 
   getClubByTLA(tla: string): Club[] {
@@ -131,7 +123,9 @@ export class ClubService implements OnModuleInit {
   }
 
   remove(id: number) {
-    this.storage.delete(Number(id));
+    if (!this.storage.delete(id)) {
+        throw new NotFoundException(`Club ${id} not found`);
+    }
   }
 
   search(term: string) {

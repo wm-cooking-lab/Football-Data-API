@@ -5,10 +5,12 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseIntPipe,
   Post,
   Query,
 } from '@nestjs/common';
 import type { Club } from './Club';
+import { AddFavoriteDto, CreateClubDto, SearchDto } from './club.dto';
 import { ClubService } from './club.service';
 
 @Controller('/clubs')
@@ -16,7 +18,7 @@ export class ClubController {
   constructor(private readonly clubService: ClubService) {}
 
   @Post()
-  createClub(@Body() club: Club): Club[] {
+  createClub(@Body() club: CreateClubDto): Club[] {
     this.clubService.addClub(club);
     return this.clubService.getClubById(club.id);
   }
@@ -30,7 +32,7 @@ export class ClubController {
   }
 
   @Get('details/:id')
-  getClub(@Param('id') id: number) {
+  getClub(@Param('id', ParseIntPipe) id: number) {
       return this.clubService.getClubById(id);
   }
 
@@ -40,19 +42,19 @@ export class ClubController {
   }
 
   @Post('favori')
-  addToFavorite(@Body() idClub: { id : number}): Club[] {
+  addToFavorite(@Body() idClub: AddFavoriteDto): Club[] {
       this.clubService.addToFavorite(idClub.id);
       return this.clubService.getClubById(idClub.id);
   }
 
   @Delete(':id')
-  deleteClub(@Param('id') id: number): void {
+  deleteClub(@Param('id', ParseIntPipe) id: number): void {
       this.clubService.remove(id);
   }
 
   @Post('search')
   @HttpCode(200)
-  searchInfo(@Body() { term }: { term: string }): Club[] {
+  searchInfo(@Body() { term }: SearchDto): Club[] {
     return this.clubService.search(term);
   }
 }
