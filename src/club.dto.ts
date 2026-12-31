@@ -18,15 +18,15 @@ export class PlayerDto {
 
   @IsOptional()
   @IsString()
-  position: string;
+  position?: string;
 
   @IsOptional()
   @IsString()
-  dateOfBirth: string;
+  dateOfBirth?: string;
 
   @IsOptional()
   @IsString()
-  nationality: string;
+  nationality?: string;
 }
 
 export class CreateClubDto {
@@ -43,19 +43,19 @@ export class CreateClubDto {
 
   @IsOptional()
   @IsString()
-  logo: string;
+  logo?: string;
 
   @IsOptional()
   @IsString()
-  address: string;
+  address?: string;
 
   @IsOptional()
   @IsInt()
-  founded: number;
+  founded?: number;
 
   @IsOptional()
   @IsString()
-  clubColors: string;
+  clubColors?: string;
 
   @IsArray()
   @ValidateNested({ each: true })

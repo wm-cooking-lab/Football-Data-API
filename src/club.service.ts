@@ -1,138 +1,152 @@
-import { readFile } from 'node:fs/promises';
-import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { Club } from './Club';
+import * as fs from 'node:fs';
 import { HttpService } from '@nestjs/axios';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
-import { ApiClubs } from 'src/ApiClub';
-import * as fs from "node:fs";
+import type { ApiClubs } from './ApiClub';
+import type { Club } from './Club';
+
+const API_URL = 'https://api.football-data.org/v4';
+const COMPETITION_IDS = [2021, 2015]; // Premier League, Ligue 1
+const SAMPLE_PATH = 'sample-clubs.json';
 
 @Injectable()
 export class ClubService implements OnModuleInit {
   private readonly logger = new Logger(ClubService.name);
-
-  constructor(private readonly httpService: HttpService, private readonly configService: ConfigService) {
-      this.apiKey = this.configService.get<string>('API_KEY');
-      this.favoritesPath = this.configService.get<string>('FAVORITES_FILE', 'dataset.json');
-  }
-
   private readonly storage: Map<number, Club> = new Map();
-  private readonly favori: Map<number, Club> = new Map();
-
-  private readonly apiKey: string;
+  private readonly favorites: Map<number, Club> = new Map();
+  private readonly apiKey?: string;
   private readonly favoritesPath: string;
-  private readonly samplePath = 'sample-clubs.json';
+
+  constructor(
+    private readonly httpService: HttpService,
+    configService: ConfigService,
+  ) {
+    this.apiKey = configService.get<string>('API_KEY');
+    this.favoritesPath = configService.get<string>(
+      'FAVORITES_FILE',
+      'dataset.json',
+    );
+  }
 
   async onModuleInit() {
-      if (this.apiKey) {
-          try {
-              await this.loadClubsFromApi();
-          } catch (err) {
-              this.logger.warn(`football-data.org request failed: ${err.message}`);
-          }
-      }
-      if (this.storage.size === 0) {
-          this.logger.log(`Using sample data from ${this.samplePath}`);
-          await this.loadClubsFromFile();
-      }
-      this.loadFavorites();
-  }
-
-  private async loadClubsFromFile() {
-    const data = await readFile(this.samplePath, 'utf8');
-    const clubs = JSON.parse(data.toString()) as Club[];
-      clubs.forEach((club) => this.addClub(club));
-  }
-
-  async loadClubsFromApi() {
-    const urls = [
-        'https://api.football-data.org/v4/competitions/2021/teams?limit=100',
-        'https://api.football-data.org/v4/competitions/2015/teams?limit=100'
-    ];
-    for (const url of urls) {
-        const { data } = await firstValueFrom(
-            this.httpService.get<ApiClubs>( url, {
-                headers: {
-                    'X-Auth-Token': this.apiKey,
-                },
-            }),
+    if (this.apiKey) {
+      try {
+        await this.loadClubsFromApi();
+      } catch (err) {
+        this.logger.warn(
+          `football-data.org request failed: ${(err as Error).message}`,
         );
-        data.teams.map((apiClub) => ({
-          id: apiClub.id,
-          name: apiClub.name,
-          tla: apiClub.tla,
-          logo: apiClub.crest,
-          address: apiClub.address,
-          founded : apiClub.founded,
-          clubColors : apiClub.clubColors,
-          players : apiClub.squad,
-        }))
-        .forEach((club) => this.addClub(club));
+      }
     }
+    if (this.storage.size === 0) {
+      this.logger.log(`Using sample data from ${SAMPLE_PATH}`);
+      this.readClubs(SAMPLE_PATH).forEach((club) => this.addClub(club));
+    }
+    this.loadFavorites();
+  }
+
+  private async loadClubsFromApi() {
+    for (const id of COMPETITION_IDS) {
+      const { data } = await firstValueFrom(
+        this.httpService.get<ApiClubs>(
+          `${API_URL}/competitions/${id}/teams?limit=100`,
+          { headers: { 'X-Auth-Token': this.apiKey } },
+        ),
+      );
+      data.teams.forEach((team) =>
+        this.addClub({
+          id: team.id,
+          name: team.name,
+          tla: team.tla,
+          logo: team.crest,
+          address: team.address,
+          founded: team.founded,
+          clubColors: team.clubColors,
+          players: team.squad ?? [],
+        }),
+      );
+    }
+  }
+
+  private readClubs(path: string): Club[] {
+    return JSON.parse(fs.readFileSync(path, 'utf8'));
+  }
+
+  private loadFavorites() {
+    if (!fs.existsSync(this.favoritesPath)) {
+      return;
+    }
+    this.readClubs(this.favoritesPath)
+      .filter(Boolean)
+      .forEach((club) => this.favorites.set(club.id, club));
+  }
+
+  private saveFavorites() {
+    const json = JSON.stringify(this.getFavoriteClubs(), null, 2);
+    fs.writeFileSync(this.favoritesPath, json, 'utf8');
+  }
+
+  private getSortedClubs(): Club[] {
+    return Array.from(this.storage.values()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
   }
 
   addClub(club: Club) {
     this.storage.set(club.id, club);
   }
 
-  private loadFavorites() {
-      if (!fs.existsSync(this.favoritesPath)) {
-          return;
-      }
-      const clubs = JSON.parse(fs.readFileSync(this.favoritesPath, 'utf8')) as Club[];
-      clubs.filter(Boolean).forEach((club) => this.favori.set(club.id, club));
-  }
-
-  private saveFavorites() {
-      const jsonData = JSON.stringify(this.getFavoriteClubs(), null, 2); // Pretty format with indentation
-      fs.writeFileSync(this.favoritesPath, jsonData, 'utf8');
-  }
-
-  getAllClubsDetails() {
-    return Array.from(this.storage.values()).sort((a, b) =>
-      a.name.localeCompare(b.name),);
-  }
-
   getAllClubs() {
-      return Array.from(this.storage.values()).sort((a, b) =>
-          a.name.localeCompare(b.name),
-      ).map(({ name, tla, logo, players }) =>
-          ({ name, tla, logo, players: players.map(player => player.name), }));
-  }
-
-  getFavoriteClubs() {
-      return Array.from(this.favori.values());
-  }
-
-  addToFavorite(id: number) {
-      const [club] = this.getClubById(id);
-      this.favori.set(club.id, club);
-      this.saveFavorites();
+    return this.getSortedClubs().map(({ name, tla, logo, players }) => ({
+      name,
+      tla,
+      logo,
+      players: players.map((player) => player.name),
+    }));
   }
 
   getClubById(id: number): Club[] {
-      const club = this.storage.get(id);
-      if (!club) {
-          throw new NotFoundException(`Club ${id} not found`);
-      }
-      return [club];
+    const club = this.storage.get(id);
+    if (!club) {
+      throw new NotFoundException(`Club ${id} not found`);
+    }
+    return [club];
   }
 
   getClubByTLA(tla: string): Club[] {
-      return this.getAllClubsDetails().filter(club => club.tla === tla);
+    return this.getSortedClubs().filter((club) => club.tla === tla);
+  }
+
+  getFavoriteClubs(): Club[] {
+    return Array.from(this.favorites.values());
+  }
+
+  addToFavorite(id: number) {
+    const [club] = this.getClubById(id);
+    this.favorites.set(club.id, club);
+    this.saveFavorites();
   }
 
   remove(id: number) {
     if (!this.storage.delete(id)) {
-        throw new NotFoundException(`Club ${id} not found`);
+      throw new NotFoundException(`Club ${id} not found`);
     }
   }
 
-  search(term: string) {
-      const lowerTerm = term.toLowerCase();
-      return Array.from(this.storage.values())
-      .filter((club) => club.name.toLowerCase().includes(lowerTerm) ||
-          club.tla.toLowerCase().includes(lowerTerm) ||
-          club.players.some(player => player.name.toLowerCase().includes(term.toLowerCase())));
+  search(term: string): Club[] {
+    const lowerTerm = term.toLowerCase();
+    const matches = (text?: string) => text?.toLowerCase().includes(lowerTerm);
+    return Array.from(this.storage.values()).filter(
+      (club) =>
+        matches(club.name) ||
+        matches(club.tla) ||
+        club.players.some((player) => matches(player.name)),
+    );
   }
 }

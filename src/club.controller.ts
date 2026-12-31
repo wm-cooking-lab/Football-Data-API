@@ -9,6 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiQuery } from '@nestjs/swagger';
 import type { Club } from './Club';
 import { AddFavoriteDto, CreateClubDto, SearchDto } from './club.dto';
 import { ClubService } from './club.service';
@@ -24,8 +25,9 @@ export class ClubController {
   }
 
   @Get()
-  getClubs(@Query('tla') tla: string) {
-      if (tla) {
+  @ApiQuery({ name: 'tla', required: false })
+  getClubs(@Query('tla') tla?: string) {
+    if (tla) {
       return this.clubService.getClubByTLA(tla);
     }
     return this.clubService.getAllClubs();
@@ -33,23 +35,23 @@ export class ClubController {
 
   @Get('details/:id')
   getClub(@Param('id', ParseIntPipe) id: number) {
-      return this.clubService.getClubById(id);
+    return this.clubService.getClubById(id);
   }
 
   @Get('favori')
   getFavoriteClubs() {
-      return this.clubService.getFavoriteClubs();
+    return this.clubService.getFavoriteClubs();
   }
 
   @Post('favori')
   addToFavorite(@Body() idClub: AddFavoriteDto): Club[] {
-      this.clubService.addToFavorite(idClub.id);
-      return this.clubService.getClubById(idClub.id);
+    this.clubService.addToFavorite(idClub.id);
+    return this.clubService.getClubById(idClub.id);
   }
 
   @Delete(':id')
   deleteClub(@Param('id', ParseIntPipe) id: number): void {
-      this.clubService.remove(id);
+    this.clubService.remove(id);
   }
 
   @Post('search')
