@@ -120,6 +120,34 @@
 			"response": []
 		},
 		{
+			"name": "Remove from favorites",
+			"request": {
+				"method": "DELETE",
+				"header": [],
+				"body": {
+					"mode": "raw",
+					"raw": "",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{url}}/clubs/favori/73",
+					"host": [
+						"{{url}}"
+					],
+					"path": [
+						"clubs",
+						"favori",
+						"73"
+					]
+				}
+			},
+			"response": []
+		},
+		{
 			"name": "Get a club details",
 			"protocolProfileBehavior": {
 				"disableBodyPruning": true

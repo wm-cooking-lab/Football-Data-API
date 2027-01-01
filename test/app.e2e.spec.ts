@@ -70,8 +70,8 @@ describe('Clubs API', () => {
       expect(body).toEqual([sampleClub(61)]);
     });
 
-    it('finds a club by its three-letter acronym', async () => {
-      const { body } = await api().get('/clubs?tla=MCI').expect(200);
+    it.each(['MCI', 'mci'])('finds a club by its acronym %s', async (tla) => {
+      const { body } = await api().get(`/clubs?tla=${tla}`).expect(200);
 
       expect(body).toEqual([sampleClub(65)]);
     });
@@ -83,7 +83,7 @@ describe('Clubs API', () => {
   });
 
   describe('Search', () => {
-    it.each(['PSG', 'paris', 'dembélé'])(
+    it.each(['PSG', 'paris', 'dembélé', 'dembele'])(
       'finds PSG with "%s"',
       async (term) => {
         const { body } = await api()
@@ -119,6 +119,16 @@ describe('Clubs API', () => {
       expect(body).toHaveLength(4);
     });
 
+    it('does not replace an existing club', async () => {
+      await api()
+        .post('/clubs')
+        .send({ ...arsenal, id: 61 })
+        .expect(409);
+      const { body } = await api().get('/clubs/details/61').expect(200);
+
+      expect(body).toEqual([sampleClub(61)]);
+    });
+
     it('deletes a club once', async () => {
       await api().delete('/clubs/61').expect(200);
       await api().get('/clubs/details/61').expect(404);
@@ -136,6 +146,33 @@ describe('Clubs API', () => {
 
       expect(body.map((club) => club.id)).toEqual([73]);
     });
+
+    it('removes a favorite for good', async () => {
+      await api().post('/clubs/favori').send({ id: 73 }).expect(201);
+      await api().delete('/clubs/favori/73').expect(200);
+      await api().delete('/clubs/favori/73').expect(404);
+      await app.close();
+      await startApp();
+      const { body } = await api().get('/clubs/favori').expect(200);
+
+      expect(body).toEqual([]);
+      await api().get('/clubs/details/73').expect(200);
+    });
+
+    it.each(['{broken', '{}', '[null]'])(
+      'starts and keeps a copy when the file contains %s',
+      async (content) => {
+        await app.close();
+        fs.writeFileSync(favoritesFile, content);
+        await startApp();
+        const { body } = await api().get('/clubs/favori').expect(200);
+
+        expect(body).toEqual([]);
+        expect(fs.readFileSync(`${favoritesFile}.damaged`, 'utf8')).toBe(
+          content,
+        );
+      },
+    );
 
     it('rejects an unknown club without saving it', async () => {
       await api().post('/clubs/favori').send({ id: 999999 }).expect(404);
@@ -172,6 +209,19 @@ describe('Clubs API', () => {
         expect(url).toMatch(/^https:\/\/api\.football-data\.org\//);
         expect(options.headers).toEqual({ 'X-Auth-Token': 'test-key' });
       }
+    });
+
+    it('keeps one competition when the other fails', async () => {
+      const { logo, players, ...team } = arsenal;
+      httpGet
+        .mockReturnValueOnce(throwError(() => new Error('429')))
+        .mockReturnValueOnce(
+          of({ data: { teams: [{ ...team, crest: logo, squad: players }] } }),
+        );
+      await restartWithKey();
+      const { body } = await api().get('/clubs').expect(200);
+
+      expect(body.map((club) => club.name)).toEqual(['Arsenal FC']);
     });
 
     it('falls back to the sample clubs when the request fails', async () => {

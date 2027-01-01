@@ -20,7 +20,7 @@ export class ClubController {
 
   @Post()
   createClub(@Body() club: CreateClubDto): Club[] {
-    this.clubService.addClub(club);
+    this.clubService.createClub(club);
     return this.clubService.getClubById(club.id);
   }
 
@@ -47,6 +47,11 @@ export class ClubController {
   addToFavorite(@Body() idClub: AddFavoriteDto): Club[] {
     this.clubService.addToFavorite(idClub.id);
     return this.clubService.getClubById(idClub.id);
+  }
+
+  @Delete('favori/:id')
+  removeFromFavorites(@Param('id', ParseIntPipe) id: number): void {
+    this.clubService.removeFromFavorites(id);
   }
 
   @Delete(':id')
