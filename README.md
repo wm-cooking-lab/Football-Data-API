@@ -1,6 +1,6 @@
 # Football Data API
 
-[![CI](https://github.com/wm-cooking-lab/Football-Data-API/actions/workflows/ci.yml/badge.svg)](https://github.com/wm-cooking-lab/Football-Data-API/actions/workflows/ci.yml)
+[![CI](https://github.com/wm-cooking-lab/football-clubs-api/actions/workflows/ci.yml/badge.svg)](https://github.com/wm-cooking-lab/football-clubs-api/actions/workflows/ci.yml)
 
 A REST API to browse football clubs and their players, search them and save favorites. It is built with NestJS and TypeScript, and loads its data from [football-data.org](https://www.football-data.org/).
 
@@ -11,8 +11,8 @@ It works without an API key: the server then starts with four sample clubs.
 You need Node.js 22.
 
 ```sh
-git clone https://github.com/wm-cooking-lab/Football-Data-API.git
-cd Football-Data-API
+git clone https://github.com/wm-cooking-lab/football-clubs-api.git
+cd football-clubs-api
 npm install
 npm run start:dev
 ```
